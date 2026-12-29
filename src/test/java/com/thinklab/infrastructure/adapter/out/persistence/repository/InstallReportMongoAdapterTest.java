@@ -9,6 +9,7 @@ import com.thinklab.domain.model.InstallReport;
 import com.thinklab.domain.model.InstallReport.Outcome;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.InstallReportDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.InstallReportDocument.InstallReportPersistenceMapper;
+import com.thinklab.kit.data.ServiceDatabase;
 import org.bson.BsonObjectId;
 import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
@@ -107,12 +108,12 @@ class InstallReportMongoAdapterTest {
     }
 
     @Test
-    @DisplayName("create inserts and the lookups are scoped to the organisation; the URI may omit the database")
+    @DisplayName("create inserts and the lookups are scoped to the organisation")
     void lookups() {
         InstallReport report = report(null);
         when(collection.insertOne(any(InstallReportDocument.class))).thenReturn(Mono.just(InsertOneResult.acknowledged(new BsonObjectId(new ObjectId()))));
         finds(report);
-        InstallReportMongoRepositoryAdapter adapter = new InstallReportMongoRepositoryAdapter(client, URI);
+        InstallReportMongoRepositoryAdapter adapter = new InstallReportMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.create(report)).expectNext(report).verifyComplete();
         StepVerifier.create(adapter.findById(report.getId(), org)).assertNext(found -> assertEquals(report.getId(), found.getId())).verifyComplete();
@@ -121,7 +122,5 @@ class InstallReportMongoAdapterTest {
         ArgumentCaptor<Bson> filter = ArgumentCaptor.forClass(Bson.class);
         verify(collection, times(2)).find(filter.capture());
         assertTrue(filter.getAllValues().get(0).toString().contains("organisationId"));
-        new InstallReportMongoRepositoryAdapter(client, "mongodb://localhost:27017");
-        assertThrows(NullPointerException.class, () -> new InstallReportMongoRepositoryAdapter(client, null));
     }
 }
