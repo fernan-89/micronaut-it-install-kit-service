@@ -4,10 +4,11 @@ import com.thinklab.application.dto.response.InstallReportResponse;
 import com.thinklab.application.mapper.InstallKitMapper;
 import com.thinklab.domain.model.InstallReport.Outcome;
 import com.thinklab.domain.repository.InstallReportRepository;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import jakarta.inject.Singleton;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;
@@ -24,13 +25,10 @@ public class RetrieveInstallReportsUseCase {
         this.repository = repository;
     }
 
-    public Flux<InstallReportResponse> execute(UUID organisationId, UUID kitId, Outcome outcome, UUID assetId, String role) {
+    public Mono<Page<InstallReportResponse>> execute(UUID organisationId, UUID kitId, Outcome outcome, UUID assetId, String role, PageRequest part) {
         log.info("[USE CASE] Retrieving the InstallReports of organisation: {}", organisationId);
         return Mono.fromRunnable(() -> InstallKitAccess.requireStaff(role, "list install reports"))
-                .thenMany(Flux.defer(() -> repository.findAll(organisationId)
-                        .filter(report -> kitId == null || report.getKitId().equals(kitId))
-                        .filter(report -> outcome == null || report.getOutcome() == outcome)
-                        .filter(report -> assetId == null || assetId.equals(report.getAssetId()))
-                        .map(InstallKitMapper::toResponse)));
+                .then(Mono.defer(() -> repository.findAll(organisationId, new InstallReportRepository.Filter(kitId, outcome, assetId), part)))
+                .map(page -> page.map(InstallKitMapper::toResponse));
     }
 }

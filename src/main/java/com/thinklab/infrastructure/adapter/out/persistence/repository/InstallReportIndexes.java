@@ -26,6 +26,7 @@ public class InstallReportIndexes implements DeclaredIndexes {
                 new IndexModel(Indexes.compoundIndex(Indexes.ascending("organisationId", "kitId"), Indexes.descending("occurredAt")),
                         new IndexOptions().name("organisationId_1_kitId_1_occurredAt_-1")),
                 new IndexModel(Indexes.compoundIndex(Indexes.ascending("organisationId"), Indexes.descending("occurredAt")),
-                        new IndexOptions().name("organisationId_1_occurredAt_-1")));
+                        new IndexOptions().name("organisationId_1_occurredAt_-1")),
+                InstallReportMongoRepositoryAdapter.NEWEST_FIRST.index("organisationId"));
     }
 }

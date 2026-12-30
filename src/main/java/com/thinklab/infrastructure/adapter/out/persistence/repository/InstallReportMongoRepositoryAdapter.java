@@ -1,19 +1,24 @@
 package com.thinklab.infrastructure.adapter.out.persistence.repository;
 
 import com.mongodb.client.model.Filters;
-import com.mongodb.client.model.Sorts;
 import com.mongodb.reactivestreams.client.MongoCollection;
 import com.thinklab.domain.model.InstallReport;
 import com.thinklab.domain.repository.InstallReportRepository;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.InstallReportDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.InstallReportDocument.InstallReportPersistenceMapper;
+import com.thinklab.kit.data.ListOrder;
+import com.thinklab.kit.data.MongoPages;
 import com.thinklab.kit.data.ServiceDatabase;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import jakarta.inject.Singleton;
+import org.bson.conversions.Bson;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /** MongoDB Reactive Repository Adapter for the InstallReport aggregate, raw reactive-streams driver. A report is only inserted, never updated. */
@@ -22,6 +27,7 @@ public class InstallReportMongoRepositoryAdapter implements InstallReportReposit
 
     private static final Logger log = LoggerFactory.getLogger(InstallReportMongoRepositoryAdapter.class);
     static final String COLLECTION_NAME = "install_reports";
+    static final ListOrder<InstallReportDocument> NEWEST_FIRST = ListOrder.descending("occurredAt", InstallReportDocument::getOccurredAt, InstallReportDocument::getId);
     private static final String FIELD_ID = "_id";
     private static final String FIELD_ORGANISATION = "organisationId";
 
@@ -48,8 +54,18 @@ public class InstallReportMongoRepositoryAdapter implements InstallReportReposit
     }
 
     @Override
-    public Flux<InstallReport> findAll(UUID organisationId) {
-        return Flux.from(getCollection().find(Filters.eq(FIELD_ORGANISATION, organisationId)).sort(Sorts.descending("occurredAt")))
-                .map(InstallReportPersistenceMapper::toDomain);
+    public Mono<Page<InstallReport>> findAll(UUID organisationId, Filter filter, PageRequest part) {
+        List<Bson> filters = new ArrayList<>();
+        filters.add(Filters.eq(FIELD_ORGANISATION, organisationId));
+        if (filter.kitId() != null) {
+            filters.add(Filters.eq("kitId", filter.kitId()));
+        }
+        if (filter.outcome() != null) {
+            filters.add(Filters.eq("outcome", filter.outcome().name()));
+        }
+        if (filter.assetId() != null) {
+            filters.add(Filters.eq("assetId", filter.assetId()));
+        }
+        return MongoPages.read(getCollection(), Filters.and(filters), NEWEST_FIRST, part).map(page -> page.map(InstallReportPersistenceMapper::toDomain));
     }
 }

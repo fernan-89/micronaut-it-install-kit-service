@@ -33,7 +33,7 @@ class DeclaredIndexesTest {
         InstallReportIndexes declared = new InstallReportIndexes();
 
         assertEquals(InstallReportMongoRepositoryAdapter.COLLECTION_NAME, declared.collection());
-        assertEquals(List.of("organisationId_1_kitId_1_occurredAt_-1", "organisationId_1_occurredAt_-1"), names(declared, index -> true));
+        assertEquals(List.of("organisationId_1_kitId_1_occurredAt_-1", "organisationId_1_occurredAt_-1", "organisationId_1_occurredAt_-1__id_-1"), names(declared, index -> true));
         assertEquals(List.of(), names(declared, index -> index.getOptions().isUnique()));
     }
 }
