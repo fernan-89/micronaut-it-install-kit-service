@@ -17,6 +17,8 @@ import com.thinklab.domain.model.InstallReport.Outcome;
 import com.thinklab.domain.repository.InstallKitRepository;
 import com.thinklab.domain.repository.InstallReportRepository;
 import com.thinklab.kit.domain.HashServicePort;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,6 +29,7 @@ import reactor.test.StepVerifier;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -225,7 +228,7 @@ class InstallKitUseCasesTest {
         when(reports.findById(ok.getId(), org)).thenReturn(Mono.just(ok));
         UUID elsewhere = UUID.randomUUID();
         when(reports.findById(ok.getId(), elsewhere)).thenReturn(Mono.empty());
-        when(reports.findAll(org)).thenReturn(Flux.just(ok, bad));
+        when(reports.findAll(eq(org), any(), any())).thenReturn(Mono.just(new Page<>(List.of(ok, bad), null)));
 
         RetrieveInstallReportUseCase one = new RetrieveInstallReportUseCase(reports);
         StepVerifier.create(one.execute(ok.getId(), org, STAFF)).assertNext(response -> assertEquals("SUCCEEDED", response.outcome())).verifyComplete();
@@ -233,12 +236,10 @@ class InstallKitUseCasesTest {
         StepVerifier.create(one.execute(ok.getId(), elsewhere, STAFF)).expectError(InstallReportNotFoundException.class).verify();
 
         RetrieveInstallReportsUseCase list = new RetrieveInstallReportsUseCase(reports);
-        StepVerifier.create(list.execute(org, null, null, null, STAFF).map(r -> r.outcome())).expectNext("SUCCEEDED", "FAILED").verifyComplete();
-        StepVerifier.create(list.execute(org, kitB, null, null, null).map(r -> r.outcome())).expectNext("FAILED").verifyComplete();
-        StepVerifier.create(list.execute(org, null, Outcome.SUCCEEDED, null, STAFF).map(r -> r.outcome())).expectNext("SUCCEEDED").verifyComplete();
-        StepVerifier.create(list.execute(org, null, null, asset, STAFF).map(r -> r.outcome())).expectNext("SUCCEEDED").verifyComplete();
-        StepVerifier.create(list.execute(org, kitA, Outcome.FAILED, null, STAFF)).verifyComplete();
-        StepVerifier.create(list.execute(org, null, null, null, REQUESTER)).expectError(InstallKitAccessDeniedException.class).verify();
+        StepVerifier.create(list.execute(org, null, null, null, STAFF, PageRequest.first()).flatMapIterable(Page::items).map(r -> r.outcome())).expectNext("SUCCEEDED", "FAILED").verifyComplete();
+        StepVerifier.create(list.execute(org, kitB, Outcome.FAILED, asset, null, PageRequest.first())).expectNextCount(1).verifyComplete();
+        verify(reports).findAll(org, new InstallReportRepository.Filter(kitB, Outcome.FAILED, asset), PageRequest.first());
+        StepVerifier.create(list.execute(org, null, null, null, REQUESTER, PageRequest.first()).flatMapIterable(Page::items)).expectError(InstallKitAccessDeniedException.class).verify();
     }
 
     @Test

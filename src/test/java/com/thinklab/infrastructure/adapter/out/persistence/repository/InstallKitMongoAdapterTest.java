@@ -18,6 +18,7 @@ import com.thinklab.domain.model.InstallKit.Language;
 import com.thinklab.domain.model.InstallKit.Role;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.InstallKitDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.InstallKitDocument.InstallKitPersistenceMapper;
+import com.thinklab.kit.data.ServiceDatabase;
 import org.bson.BsonDocument;
 import org.bson.BsonObjectId;
 import org.bson.conversions.Bson;
@@ -32,8 +33,6 @@ import reactor.test.StepVerifier;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.UUID;
 
@@ -141,7 +140,7 @@ class InstallKitMongoAdapterTest {
         InstallKit kit = kit();
         when(collection.insertOne(any(InstallKitDocument.class))).thenReturn(Mono.just(InsertOneResult.acknowledged(new BsonObjectId(new ObjectId()))));
         finds(kit);
-        InstallKitMongoRepositoryAdapter adapter = new InstallKitMongoRepositoryAdapter(client, URI);
+        InstallKitMongoRepositoryAdapter adapter = new InstallKitMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.create(kit)).expectNext(kit).verifyComplete();
         StepVerifier.create(adapter.findById(kit.getId(), org)).assertNext(found -> assertEquals(kit.getId(), found.getId())).verifyComplete();
@@ -153,18 +152,17 @@ class InstallKitMongoAdapterTest {
     }
 
     @Test
-    @DisplayName("a duplicate is a 409 of the domain, on create or on a change; any other write error passes through; the URI may omit the database")
+    @DisplayName("a duplicate is a 409 of the domain, on create or on a change; any other write error passes through")
     void duplicates() {
         InstallKit kit = kit();
         when(collection.insertOne(any(InstallKitDocument.class))).thenReturn(Mono.error(writeError(11000))).thenReturn(Mono.error(writeError(1)));
         when(collection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(Mono.error(writeError(11000))).thenReturn(Mono.error(writeError(2)));
-        InstallKitMongoRepositoryAdapter adapter = new InstallKitMongoRepositoryAdapter(client, "mongodb://localhost:27017");
+        InstallKitMongoRepositoryAdapter adapter = new InstallKitMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.create(kit)).expectError(DuplicateInstallKitException.class).verify();
         StepVerifier.create(adapter.create(kit)).expectError(MongoWriteException.class).verify();
         StepVerifier.create(adapter.save(kit, InstallKitStatus.ACTIVE, kit.getAuditTrail().get(1))).expectError(DuplicateInstallKitException.class).verify();
         StepVerifier.create(adapter.save(kit, InstallKitStatus.ACTIVE, kit.getAuditTrail().get(1))).expectError(MongoWriteException.class).verify();
-        assertThrows(NullPointerException.class, () -> new InstallKitMongoRepositoryAdapter(client, null));
     }
 
     @Test
@@ -174,7 +172,7 @@ class InstallKitMongoAdapterTest {
         when(collection.updateOne(any(Bson.class), any(Bson.class)))
                 .thenReturn(Mono.just(UpdateResult.acknowledged(1, 1L, null)))
                 .thenReturn(Mono.just(UpdateResult.acknowledged(0, 0L, null)));
-        InstallKitMongoRepositoryAdapter adapter = new InstallKitMongoRepositoryAdapter(client, URI);
+        InstallKitMongoRepositoryAdapter adapter = new InstallKitMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.save(kit, InstallKitStatus.ACTIVE, kit.getAuditTrail().get(1))).verifyComplete();
         StepVerifier.create(adapter.save(kit, InstallKitStatus.ACTIVE, kit.getAuditTrail().get(1))).expectError(InvalidInstallKitStatusException.class).verify();

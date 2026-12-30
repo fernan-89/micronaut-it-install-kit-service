@@ -5,10 +5,14 @@ import com.mongodb.reactivestreams.client.FindPublisher;
 import com.mongodb.reactivestreams.client.MongoClient;
 import com.mongodb.reactivestreams.client.MongoCollection;
 import com.mongodb.reactivestreams.client.MongoDatabase;
+import com.thinklab.domain.repository.InstallReportRepository;
 import com.thinklab.domain.model.InstallReport;
 import com.thinklab.domain.model.InstallReport.Outcome;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.InstallReportDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.InstallReportDocument.InstallReportPersistenceMapper;
+import com.thinklab.kit.data.ServiceDatabase;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import org.bson.BsonObjectId;
 import org.bson.conversions.Bson;
 import org.bson.types.ObjectId;
@@ -29,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Answers.RETURNS_SELF;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -61,7 +66,7 @@ class InstallReportMongoAdapterTest {
     }
 
     private void finds(InstallReport found) {
-        FindPublisher<InstallReportDocument> publisher = mock(FindPublisher.class);
+        FindPublisher<InstallReportDocument> publisher = mock(FindPublisher.class, RETURNS_SELF);
         when(collection.find(any(Bson.class))).thenReturn(publisher);
         when(publisher.first()).thenReturn(publisher);
         when(publisher.sort(any(Bson.class))).thenReturn(publisher);
@@ -107,21 +112,38 @@ class InstallReportMongoAdapterTest {
     }
 
     @Test
-    @DisplayName("create inserts and the lookups are scoped to the organisation; the URI may omit the database")
+    @DisplayName("create inserts and the lookups are scoped to the organisation")
     void lookups() {
         InstallReport report = report(null);
         when(collection.insertOne(any(InstallReportDocument.class))).thenReturn(Mono.just(InsertOneResult.acknowledged(new BsonObjectId(new ObjectId()))));
         finds(report);
-        InstallReportMongoRepositoryAdapter adapter = new InstallReportMongoRepositoryAdapter(client, URI);
+        InstallReportMongoRepositoryAdapter adapter = new InstallReportMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.create(report)).expectNext(report).verifyComplete();
         StepVerifier.create(adapter.findById(report.getId(), org)).assertNext(found -> assertEquals(report.getId(), found.getId())).verifyComplete();
-        StepVerifier.create(adapter.findAll(org)).expectNextCount(1).verifyComplete();
+        StepVerifier.create(adapter.findAll(org, new InstallReportRepository.Filter(null, null, null), PageRequest.first()).flatMapIterable(Page::items)).expectNextCount(1).verifyComplete();
 
         ArgumentCaptor<Bson> filter = ArgumentCaptor.forClass(Bson.class);
         verify(collection, times(2)).find(filter.capture());
         assertTrue(filter.getAllValues().get(0).toString().contains("organisationId"));
-        new InstallReportMongoRepositoryAdapter(client, "mongodb://localhost:27017");
-        assertThrows(NullPointerException.class, () -> new InstallReportMongoRepositoryAdapter(client, null));
+    }
+
+    @Test
+    @DisplayName("the list asks MongoDB for the kit, the outcome and the asset, and only for what was asked")
+    void filters() {
+        finds(report(null));
+        InstallReportMongoRepositoryAdapter adapter = new InstallReportMongoRepositoryAdapter(new ServiceDatabase(client, URI));
+        UUID kit = UUID.randomUUID();
+        UUID asset = UUID.randomUUID();
+
+        adapter.findAll(org, new InstallReportRepository.Filter(kit, Outcome.PARTIAL, asset), PageRequest.first()).block();
+        adapter.findAll(org, new InstallReportRepository.Filter(null, null, null), PageRequest.first()).block();
+
+        ArgumentCaptor<Bson> filter = ArgumentCaptor.forClass(Bson.class);
+        verify(collection, times(2)).find(filter.capture());
+        String full = filter.getAllValues().get(0).toString();
+        assertTrue(full.contains(kit.toString()) && full.contains("PARTIAL") && full.contains(asset.toString()));
+        String bare = filter.getAllValues().get(1).toString();
+        assertTrue(bare.contains("organisationId") && !bare.contains("kitId") && !bare.contains("outcome") && !bare.contains("assetId"));
     }
 }

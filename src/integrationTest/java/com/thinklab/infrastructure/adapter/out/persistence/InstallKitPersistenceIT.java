@@ -1,5 +1,8 @@
 package com.thinklab.infrastructure.adapter.out.persistence;
 
+import com.thinklab.domain.repository.InstallReportRepository.Filter;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import com.thinklab.kit.test.Containers;
 import com.mongodb.reactivestreams.client.MongoClient;
 import com.thinklab.domain.exception.DuplicateInstallKitException;
@@ -22,10 +25,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import reactor.core.publisher.Flux;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -125,7 +130,8 @@ class InstallKitPersistenceIT implements TestPropertyProvider {
         assertEquals(asset, found.getAssetId());
         assertEquals(Instant.parse("2026-11-16T10:00:00Z"), found.getOccurredAt());
         assertNull(reports.findById(older.getId(), UUID.randomUUID()).block());
-        assertEquals(List.of(newer.getId(), older.getId()), reports.findAll(organisation).map(InstallReport::getId).collectList().block());
+        assertEquals(List.of(newer.getId(), older.getId()), reports.findAll(organisation, new Filter(null, null, null), PageRequest.first()).flatMapIterable(Page::items).map(InstallReport::getId).collectList().block());
+        assertEquals(List.of(older.getId()), reports.findAll(organisation, new Filter(kitId, Outcome.PARTIAL, asset), PageRequest.first()).flatMapIterable(Page::items).map(InstallReport::getId).collectList().block());
     }
 
     @Test
@@ -140,5 +146,21 @@ class InstallKitPersistenceIT implements TestPropertyProvider {
         assertTrue(reportIndexes.contains("organisationId_1_occurredAt_-1"));
         Document unique = Flux.from(mongoClient.getDatabase(DATABASE).getCollection("install_kits").listIndexes()).filter(index -> "organisationId_1_name_1".equals(index.getString("name"))).blockFirst();
         assertEquals(Boolean.TRUE, unique.getBoolean("unique"));
+    }
+
+    @Test
+    @DisplayName("the list comes in parts, newest first: what is created in between repeats nothing and leaves nothing out")
+    void installReportsInParts() {
+        UUID organisation = UUID.randomUUID();
+        List<UUID> stored = Flux.range(0, 5).delayElements(Duration.ofMillis(5)).concatMap(i -> reports.create(InstallReport.createNew(UUID.randomUUID(), organisation, UUID.randomUUID(), 1, "1.2.2", Outcome.SUCCEEDED, 0, null, Instant.now(), "op-1"))).map(InstallReport::getId).collectList().block();
+
+        Page<InstallReport> first = reports.findAll(organisation, new Filter(null, null, null), PageRequest.of(2, null)).block();
+        reports.create(InstallReport.createNew(UUID.randomUUID(), organisation, UUID.randomUUID(), 1, "1.2.2", Outcome.SUCCEEDED, 0, null, Instant.now(), "op-1")).block();
+        Page<InstallReport> second = reports.findAll(organisation, new Filter(null, null, null), PageRequest.of(2, first.next())).block();
+        Page<InstallReport> last = reports.findAll(organisation, new Filter(null, null, null), PageRequest.of(2, second.next())).block();
+
+        List<UUID> read = Stream.of(first, second, last).flatMap(part -> part.items().stream()).map(InstallReport::getId).toList();
+        assertEquals(stored.reversed(), read);
+        assertNull(last.next());
     }
 }

@@ -22,6 +22,10 @@ import com.thinklab.domain.model.InstallKit.InstallKitStatus;
 import com.thinklab.domain.model.InstallKit.Language;
 import com.thinklab.domain.model.InstallKit.Role;
 import com.thinklab.domain.model.InstallReport.Outcome;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -137,9 +141,9 @@ class InstallKitControllerTest {
         UUID kitId = UUID.randomUUID();
         UUID assetId = UUID.randomUUID();
         when(retrieveReport.execute(id, tenant, ROLE)).thenReturn(Mono.just(reportResponse()));
-        when(retrieveReports.execute(tenant, kitId, Outcome.FAILED, assetId, ROLE)).thenReturn(Flux.just(reportResponse()));
+        when(retrieveReports.execute(tenant, kitId, Outcome.FAILED, assetId, ROLE, PageRequest.first())).thenReturn(Mono.just(new Page<>(List.of(reportResponse()), null)));
 
         StepVerifier.create(controller().retrieveReport(id, tenantHeader, ROLE)).assertNext(response -> assertEquals(HttpStatus.OK, response.getStatus())).verifyComplete();
-        StepVerifier.create(controller().retrieveReports(tenantHeader, ROLE, kitId, Outcome.FAILED, assetId)).assertNext(list -> assertEquals(1, list.size())).verifyComplete();
+        StepVerifier.create(controller().retrieveReports(HttpRequest.GET("/"), tenantHeader, ROLE, kitId, Outcome.FAILED, assetId, null, null).map(HttpResponse::body)).assertNext(list -> assertEquals(1, list.size())).verifyComplete();
     }
 }

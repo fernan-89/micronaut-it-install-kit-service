@@ -42,7 +42,7 @@ the verified token.
 | stick-definition/retrieve | `GET /it-install-kit/v1/stick-definition/retrieve` (active kits by system, sorted by language then machine class) |
 | install-report/initiate | `POST /it-install-kit/v1/install-report/initiate` `{"kitId":"<uuid>","addOnVersion":"1.2.2","outcome":"SUCCEEDED","warnings":0,"assetId":"<uuid, optional>","occurredAt":"2026-11-17T12:00:00Z"}` |
 | install-report/retrieve | `GET /it-install-kit/v1/install-report/{id}/retrieve` |
-| install-report/retrieve (collection) | `GET /it-install-kit/v1/install-report/retrieve?kitId=&outcome=&assetId=` (newest first) |
+| install-report/retrieve (collection) | `GET /it-install-kit/v1/install-report/retrieve?kitId=&outcome=&assetId=`: comes in parts, newest first, 100 at a time and at most 500 with `limit`, the address of the next one in the `Link` header (kit ADR-018) |
 
 ```text
 kit:    ACTIVE <-> RETIRED          report: inserted once (SUCCEEDED | PARTIAL | FAILED)

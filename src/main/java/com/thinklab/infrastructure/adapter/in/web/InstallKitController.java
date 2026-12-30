@@ -20,7 +20,10 @@ import com.thinklab.application.usecase.UpdateInstallKitUseCase;
 import com.thinklab.domain.model.InstallKit.Family;
 import com.thinklab.domain.model.InstallKit.InstallKitStatus;
 import com.thinklab.domain.model.InstallReport.Outcome;
+import com.thinklab.kit.page.PageRequest;
+import com.thinklab.kit.web.PageResponse;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;
@@ -164,11 +167,15 @@ public class InstallKitController {
         return Mono.defer(() -> retrieveReport.execute(id, UUID.fromString(tenantId), role)).map(HttpResponse::ok);
     }
 
-    /** Behavior Qualifier: {@code install-report/retrieve} (collection), newest first, filterable by kit, outcome and asset. */
+    /**
+     * Behavior Qualifier: {@code install-report/retrieve} (collection), newest first, filterable by kit, outcome and asset. It comes {@code
+     * limit} at a time (100, at most 500), with the next part in the {@code Link} header (kit ADR-018).
+     */
     @Get("/install-report/retrieve")
-    public Mono<List<InstallReportResponse>> retrieveReports(@Header(TENANT_HEADER) @NotBlank String tenantId, @Header(ROLE_HEADER) @Nullable String role,
-                                                             @QueryValue @Nullable UUID kitId, @QueryValue @Nullable Outcome outcome, @QueryValue @Nullable UUID assetId) {
-        return Mono.defer(() -> retrieveReports.execute(UUID.fromString(tenantId), kitId, outcome, assetId, role).collectList());
+    public Mono<HttpResponse<List<InstallReportResponse>>> retrieveReports(HttpRequest<?> request, @Header(TENANT_HEADER) @NotBlank String tenantId, @Header(ROLE_HEADER) @Nullable String role,
+                                                                           @QueryValue @Nullable UUID kitId, @QueryValue @Nullable Outcome outcome, @QueryValue @Nullable UUID assetId,
+                                                                           @QueryValue @Nullable Integer limit, @QueryValue @Nullable String cursor) {
+        return Mono.defer(() -> retrieveReports.execute(UUID.fromString(tenantId), kitId, outcome, assetId, role, PageRequest.of(limit, cursor))).map(page -> PageResponse.of(request, page));
     }
 
     private Mono<HttpResponse<Void>> control(UUID id, String tenantId, ControlInstallKitUseCase.Action action, String executor, String role) {
